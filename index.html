@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>投資資產損益分析系統 (含合計列版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; margin: 20px; background: #f4f7f9; color: #333; }
+        .container { max-width: 1200px; margin: auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        h2 { color: #0056b3; border-left: 5px solid #0056b3; padding-left: 15px; }
+        .card { background: #fff; border: 1px solid #e0e0e0; padding: 20px; border-radius: 10px; margin-bottom: 20px; position: relative; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 15px; align-items: end; }
+        
+        label { font-size: 0.85em; font-weight: bold; color: #666; margin-bottom: 5px; display: block; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        .btn { padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; width: 100%; }
+        .btn-add { background: #28a745; color: white; }
+        .btn-calc { background: #007bff; color: white; font-size: 1.1em; margin-top: 10px; }
+        .btn-export { background: #ff9800; color: white; width: auto; font-size: 0.9em; display: inline-flex; align-items: center; gap: 5px; }
+        .btn-export:hover { background: #e68900; }
+        .btn-del { background: #dc3545; color: white; padding: 5px 10px; font-size: 0.8em; width: auto; }
+
+        .upload-zone {
+            border: 2px dashed #007bff;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            background: #f0f8ff;
+            color: #0056b3;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-bottom: 15px;
+        }
+        .upload-zone:hover { background: #e3f2fd; border-color: #0056b3; }
+        
+        #statusText { text-align: center; margin-top: 5px; font-size: 0.9em; color: #555; min-height: 20px; font-weight: bold; }
+
+        .table-wrapper { max-height: 500px; overflow-y: auto; border: 1px solid #eee; margin-top: 15px; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { position: sticky; top: 0; background: #f8f9fa; z-index: 1; }
+        th, td { border-bottom: 1px solid #eee; padding: 10px; text-align: center; font-size: 0.9em; }
+        
+        .type-buy { color: #d9534f; font-weight: bold; } 
+        .type-sell { color: #007bff; font-weight: bold; } 
+        .type-div { color: #28a745; font-weight: bold; } 
+        .type-curr { color: #6c757d; font-style: italic; } 
+
+        .analysis-table th { background-color: #e9ecef; color: #495057; font-size: 0.9em; }
+        .analysis-table td { font-family: monospace; font-size: 1em; text-align: right; }
+        .analysis-table td:first-child { text-align: left; }
+        
+        /* 合計列樣式 */
+        .total-row { background-color: #fff3cd !important; font-weight: bold; border-top: 2px solid #dee2e6; }
+        .total-row td { font-size: 1.05em; }
+
+        .result-box { display: grid; grid-template-columns: 1fr; gap: 20px; margin-top: 20px; }
+        .result-card { background: #f8f9fa; border: 1px solid #dee2e6; padding: 15px; border-radius: 8px; }
+        
+        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .summary-item { background: white; padding: 15px; border-radius: 8px; border-left: 4px solid #ccc; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .sum-title { font-size: 0.85em; color: #666; margin-bottom: 5px; }
+        .sum-val { font-size: 1.4em; font-weight: bold; }
+
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📊 投資資產損益分析系統 (含合計列)</h2>
+
+    <div class="card">
+        <div class="card-header">
+            <h3>1. 匯入歷史紀錄 (CSV)</h3>
+            <button class="btn btn-export" onclick="exportCSV()">💾 匯出備份</button>
+        </div>
+        <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="handleFileSelect(this.files)">
+        <div class="upload-zone" id="dropZone" onclick="document.getElementById('csvInput').click()">
+            <p>📂 拖曳 CSV 檔案至此，或點擊上傳</p>
+        </div>
+        
+        <div id="fileInfo" style="text-align:center; display:none; background:#f8f9fa; padding:10px; border-radius:8px;">
+            <div style="margin-bottom:10px;">已選檔案: <strong id="fileNameDisplay"></strong></div>
+            <div style="margin-bottom:10px; font-size:0.9em; color:#555;">
+                <label style="display:inline; cursor:pointer;">
+                    <input type="checkbox" id="useBig5"> 檔案有亂碼或匯入 0 筆？ (勾選此項嘗試 Big5 編碼)
+                </label>
+            </div>
+            <button class="btn btn-add" style="width:auto; padding: 8px 30px;" onclick="startImport()">確認匯入</button>
+        </div>
+        <div id="statusText"></div>
+    </div>
+
+    <div class="card">
+        <h3>2. 新增交易 / 現值</h3>
+        <div class="grid">
+            <div><label>日期</label><input type="date" id="date"></div>
+            <div><label>標的名稱</label><input type="text" id="name" placeholder="如: 台積電"></div>
+            <div>
+                <label>交易類別</label>
+                <select id="type" onchange="autoSuggestAmount()">
+                    <option value="buy">1. 買入 (投入本金)</option>
+                    <option value="sell">2. 賣出 (收回本金)</option>
+                    <option value="dividend">3. 領息 (股息/利息)</option>
+                    <option value="current">4. 帳戶現值 (市值)</option>
+                </select>
+            </div>
+            <div>
+                <label>金額 (台幣)</label>
+                <input type="number" id="amount" placeholder="請輸入金額">
+                <span style="font-size:0.7em; color:#888;">*買入請填負數，其餘正數</span>
+            </div>
+            <button class="btn btn-add" onclick="addData()">新增</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>3. 交易明細 (最新優先)</h3>
+        <div class="table-wrapper">
+            <table id="dataTable">
+                <thead>
+                    <tr><th>日期</th><th>名稱</th><th>類別</th><th>金額</th><th>操作</th></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <p id="recordCount" style="text-align:right; font-size:0.8em; color:#666;">筆數: 0</p>
+        
+        <div style="display:flex; gap:10px; margin-top:15px;">
+            <button class="btn btn-calc" style="flex:2;" onclick="processAnalysis()">🚀 開始詳細損益分析</button>
+            <button class="btn btn-export" style="flex:1;" onclick="exportCSV()">📥 匯出 CSV</button>
+        </div>
+    </div>
+
+    <div id="resultArea" style="display:none;">
+        <div class="summary-grid">
+            <div class="summary-item" style="border-left-color: #d9534f;">
+                <div class="sum-title">總投入成本 (買入)</div>
+                <div class="sum-val" id="sumInvested" style="color:#d9534f">0</div>
+            </div>
+            <div class="summary-item" style="border-left-color: #28a745;">
+                <div class="sum-title">總領股息 (利息)</div>
+                <div class="sum-val" id="sumDiv" style="color:#28a745">0</div>
+            </div>
+            <div class="summary-item" style="border-left-color: #007bff;">
+                <div class="sum-title">已實現賣出 (回本)</div>
+                <div class="sum-val" id="sumSell" style="color:#007bff">0</div>
+            </div>
+            <div class="summary-item" style="border-left-color: #6c757d;">
+                <div class="sum-title">目前持倉現值 (未實現)</div>
+                <div class="sum-val" id="sumCurrent">0</div>
+            </div>
+            <div class="summary-item" style="border-left-color: #ffc107; grid-column: 1 / -1;">
+                <div class="sum-title">總體年化報酬率 (XIRR)</div>
+                <div class="sum-val" id="totalXirr">--</div>
+            </div>
+        </div>
+
+        <div class="result-box">
+            <div class="result-card">
+                <h3>📂 各標的詳細損益表</h3>
+                <div class="table-wrapper" style="max-height:none;">
+                    <table class="analysis-table">
+                        <thead>
+                            <tr>
+                                <th>標的名稱</th>
+                                <th style="color:#d9534f">總買入</th>
+                                <th style="color:#007bff">總賣出</th>
+                                <th style="color:#28a745">總股息</th>
+                                <th>目前市值</th>
+                                <th style="background:#fff3cd">淨損益 ($)</th>
+                                <th>年化報酬 (XIRR)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="assetTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="result-card">
+                <h3>📅 年度現金流分析</h3>
+                <div class="table-wrapper">
+                    <table class="analysis-table">
+                        <thead>
+                            <tr>
+                                <th>年度</th>
+                                <th style="color:#d9534f">年度買入</th>
+                                <th style="color:#007bff">年度賣出</th>
+                                <th style="color:#28a745">年度股息</th>
+                                <th>年度淨現金流</th>
+                            </tr>
+                        </thead>
+                        <tbody id="yearAnalysisBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let records = [];
+    let selectedFile = null;
+
+    // --- UI 互動 ---
+    function autoSuggestAmount() {
+        const t = document.getElementById('type').value;
+        const amtInput = document.getElementById('amount');
+        if (t === 'buy') amtInput.placeholder = "輸入負數 (如 -10000)";
+        else amtInput.placeholder = "輸入正數";
+    }
+
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('dragover'); });
+    dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); handleFileSelect(e.dataTransfer.files); });
+
+    function handleFileSelect(files) {
+        if (files.length > 0) {
+            const file = files[0];
+            if (!file.name.toLowerCase().endsWith('.csv')) { alert("請選擇 CSV 檔案"); return; }
+            selectedFile = file;
+            document.getElementById('fileNameDisplay').innerText = file.name;
+            document.getElementById('fileInfo').style.display = 'block';
+            document.getElementById('statusText').innerText = "準備就緒...";
+        }
+    }
+
+    // --- 資料匯入 ---
+    function startImport() {
+        if (!selectedFile) return;
+        const statusText = document.getElementById('statusText');
+        const useBig5 = document.getElementById('useBig5').checked;
+        statusText.innerText = "讀取中...";
+        const encoding = useBig5 ? "Big5" : "UTF-8";
+
+        Papa.parse(selectedFile, {
+            header: true, skipEmptyLines: true, worker: false, encoding: encoding,
+            complete: function(results) {
+                let count = 0;
+                results.data.forEach(row => {
+                    let d = row['日期'] || row['date'] || row['Date'];
+                    let n = row['名稱'] || row['name'] || row['Name'] || row['標的名稱'];
+                    let tRaw = row['類型'] || row['type'] || row['Type'] || row['交易類別'];
+                    let a = row['金額'] || row['amount'] || row['Amount'];
+
+                    if (!d && !n && !a) {
+                        const vals = Object.values(row);
+                        if (vals.length >= 4) { d = vals[0]; n = vals[1]; tRaw = vals[2]; a = vals[3]; }
+                    }
+
+                    if (d && n) {
+                        let amount = parseFloat(String(a).replace(/,/g, '').replace(/['"]/g, ''));
+                        if (!isNaN(amount)) {
+                            let type = 'current';
+                            if (tRaw) {
+                                let tLower = String(tRaw).toLowerCase();
+                                if (tLower.includes('buy') || tLower.includes('買')) type = 'buy';
+                                else if (tLower.includes('sell') || tLower.includes('賣')) type = 'sell';
+                                else if (tLower.includes('div') || tLower.includes('息') || tLower.includes('利')) type = 'dividend';
+                                else if (tLower.includes('cur') || tLower.includes('現') || tLower.includes('值')) type = 'current';
+                                else {
+                                    if (tLower.includes('flow') || tLower.includes('流')) type = amount < 0 ? 'buy' : 'sell';
+                                }
+                            } else {
+                                type = amount < 0 ? 'buy' : 'sell';
+                            }
+                            records.push({ date: d, name: n, type: type, amount: amount });
+                            count++;
+                        }
+                    }
+                });
+                if (count > 0) {
+                    records.sort((a, b) => new Date(b.date) - new Date(a.date));
+                    updateTableUI();
+                    statusText.innerText = `✅ 匯入成功！共 ${count} 筆`;
+                    statusText.style.color = "green";
+                    document.getElementById('fileInfo').style.display = 'none';
+                } else {
+                    statusText.innerHTML = `<span style="color:red">⚠️ 匯入 0 筆。請嘗試勾選「檔案有亂碼 (Big5)」再試一次。</span>`;
+                }
+            }
+        });
+    }
+
+    function addData() {
+        const d = document.getElementById('date').value;
+        const n = document.getElementById('name').value;
+        const t = document.getElementById('type').value;
+        let a = parseFloat(document.getElementById('amount').value);
+        if (!d || !n || isNaN(a)) return alert("請完整輸入資料");
+
+        if (t === 'buy' && a > 0) a = -a; 
+        if ((t === 'sell' || t === 'dividend' || t === 'current') && a < 0) a = Math.abs(a);
+
+        records.push({ date: d, name: n, type: t, amount: a });
+        records.sort((a, b) => new Date(b.date) - new Date(a.date));
+        updateTableUI();
+    }
+
+    function updateTableUI() {
+        const tbody = document.getElementById('tableBody');
+        document.getElementById('recordCount').innerText = `筆數: ${records.length}`;
+        let displayData = records.slice(0, 500); 
+        let html = '';
+        const typeMap = { 'buy': '<span class="type-buy">買入</span>', 'sell': '<span class="type-sell">賣出</span>', 'dividend': '<span class="type-div">股息</span>', 'current': '<span class="type-curr">現值</span>' };
+        displayData.forEach((r, i) => {
+            html += `<tr>
+                <td>${r.date}</td>
+                <td>${r.name}</td>
+                <td>${typeMap[r.type] || r.type}</td>
+                <td style="color:${r.amount < 0 ? '#d9534f':'#333'}">${r.amount.toLocaleString()}</td>
+                <td><button class="btn btn-del" onclick="deleteRecord(${i})">刪除</button></td>
+            </tr>`;
+        });
+        tbody.innerHTML = html;
+    }
+    function deleteRecord(i) { records.splice(i, 1); updateTableUI(); }
+
+    function processAnalysis() {
+        if (records.length === 0) return alert("無資料");
+        let calcRecords = [...records].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        let totalBuy = 0, totalSell = 0, totalDiv = 0, totalCurrent = 0;
+        let latestCurrentMap = new Map();
+
+        calcRecords.forEach(r => { if (r.type === 'current') latestCurrentMap.set(r.name, r.amount); });
+        calcRecords.forEach(r => {
+            if (r.type === 'buy') totalBuy += r.amount;
+            if (r.type === 'sell') totalSell += r.amount;
+            if (r.type === 'dividend') totalDiv += r.amount;
+        });
+        latestCurrentMap.forEach(val => totalCurrent += val);
+
+        document.getElementById('sumInvested').innerText = Math.abs(totalBuy).toLocaleString();
+        document.getElementById('sumDiv').innerText = totalDiv.toLocaleString();
+        document.getElementById('sumSell').innerText = totalSell.toLocaleString();
+        document.getElementById('sumCurrent').innerText = totalCurrent.toLocaleString();
+
+        let xirrFlows = calcRecords.filter(r => r.type !== 'current');
+        latestCurrentMap.forEach((val, name) => { xirrFlows.push({ date: new Date().toISOString().split('T')[0], amount: val }); });
+        let totalXirrVal = calculateXIRR(xirrFlows);
+        let xirrElem = document.getElementById('totalXirr');
+        if (totalXirrVal !== null) {
+            xirrElem.innerText = (totalXirrVal * 100).toFixed(2) + "%";
+            xirrElem.style.color = totalXirrVal >= 0 ? "#28a745" : "#d9534f";
+        } else { xirrElem.innerText = "--"; }
+
+        // --- 標的詳細表 + 合計 ---
+        let assetMap = new Map();
+        calcRecords.forEach(r => {
+            if (!assetMap.has(r.name)) assetMap.set(r.name, { buy: 0, sell: 0, div: 0, flows: [] });
+            let data = assetMap.get(r.name);
+            if (r.type === 'buy') data.buy += r.amount;
+            else if (r.type === 'sell') data.sell += r.amount;
+            else if (r.type === 'dividend') data.div += r.amount;
+            if (r.type !== 'current') data.flows.push(r);
+        });
+
+        let assetHtml = '';
+        let sumAssetNetProfit = 0;
+
+        assetMap.forEach((data, name) => {
+            let currentVal = latestCurrentMap.get(name) || 0;
+            let finalFlows = [...data.flows];
+            if (currentVal > 0) finalFlows.push({ date: new Date().toISOString().split('T')[0], amount: currentVal });
+            let irr = calculateXIRR(finalFlows);
+            let irrText = irr !== null ? (irr*100).toFixed(2) + '%' : '--';
+            let irrColor = irr >= 0 ? '#28a745' : '#d9534f';
+            let netProfit = (currentVal + data.sell + data.div) + data.buy; 
+            
+            // 加總淨損益 (其他欄位已經在上面總計過，這裡主要是為了驗算)
+            sumAssetNetProfit += netProfit;
+
+            assetHtml += `<tr>
+                <td style="font-weight:bold">${name}</td>
+                <td style="color:#d9534f">${Math.abs(data.buy).toLocaleString()}</td>
+                <td style="color:#007bff">${data.sell.toLocaleString()}</td>
+                <td style="color:#28a745">${data.div.toLocaleString()}</td>
+                <td style="font-weight:bold">${currentVal.toLocaleString()}</td>
+                <td style="color:${netProfit >= 0 ? '#28a745':'#d9534f'}">${netProfit.toLocaleString()}</td>
+                <td style="color:${irrColor}">${irrText}</td>
+            </tr>`;
+        });
+
+        // 標的表合計列
+        let totalXirrStr = xirrElem.innerText; // 拿上方算好的總報酬率
+        let totalXirrColor = totalXirrVal >= 0 ? "#28a745" : "#d9534f";
+        assetHtml += `<tr class="total-row">
+            <td>合計</td>
+            <td style="color:#d9534f">${Math.abs(totalBuy).toLocaleString()}</td>
+            <td style="color:#007bff">${totalSell.toLocaleString()}</td>
+            <td style="color:#28a745">${totalDiv.toLocaleString()}</td>
+            <td>${totalCurrent.toLocaleString()}</td>
+            <td style="color:${sumAssetNetProfit >= 0 ? '#28a745':'#d9534f'}">${sumAssetNetProfit.toLocaleString()}</td>
+            <td style="color:${totalXirrColor}">${totalXirrStr}</td>
+        </tr>`;
+
+        document.getElementById('assetTableBody').innerHTML = assetHtml;
+
+        // --- 年度分析表 + 合計 ---
+        let yearMap = new Map();
+        calcRecords.forEach(r => {
+            if (r.type === 'current') return; 
+            let y = r.date.substring(0, 4);
+            if (!yearMap.has(y)) yearMap.set(y, { buy: 0, sell: 0, div: 0 });
+            let yd = yearMap.get(y);
+            if (r.type === 'buy') yd.buy += r.amount;
+            else if (r.type === 'sell') yd.sell += r.amount;
+            else if (r.type === 'dividend') yd.div += r.amount;
+        });
+
+        let yearHtml = '';
+        let sumYearBuy = 0, sumYearSell = 0, sumYearDiv = 0, sumYearNet = 0;
+
+        Array.from(yearMap.keys()).sort().forEach(y => {
+            let d = yearMap.get(y);
+            let net = d.buy + d.sell + d.div;
+            
+            // 累計
+            sumYearBuy += d.buy;
+            sumYearSell += d.sell;
+            sumYearDiv += d.div;
+            sumYearNet += net;
+
+            yearHtml += `<tr>
+                <td><b>${y}</b></td>
+                <td style="color:#d9534f">${Math.abs(d.buy).toLocaleString()}</td>
+                <td style="color:#007bff">${d.sell.toLocaleString()}</td>
+                <td style="color:#28a745">${d.div.toLocaleString()}</td>
+                <td style="font-weight:bold; color:${net>=0?'#28a745':'#d9534f'}">${net.toLocaleString()}</td>
+            </tr>`;
+        });
+
+        // 年度表合計列
+        yearHtml += `<tr class="total-row">
+            <td>合計</td>
+            <td style="color:#d9534f">${Math.abs(sumYearBuy).toLocaleString()}</td>
+            <td style="color:#007bff">${sumYearSell.toLocaleString()}</td>
+            <td style="color:#28a745">${sumYearDiv.toLocaleString()}</td>
+            <td style="font-weight:bold; color:${sumYearNet>=0?'#28a745':'#d9534f'}">${sumYearNet.toLocaleString()}</td>
+        </tr>`;
+
+        document.getElementById('yearAnalysisBody').innerHTML = yearHtml;
+        document.getElementById('resultArea').style.display = 'block';
+    }
+
+    function calculateXIRR(cashflows) {
+        if (cashflows.length < 2) return null;
+        const hasPos = cashflows.some(c => c.amount > 0);
+        const hasNeg = cashflows.some(c => c.amount < 0);
+        if (!hasPos || !hasNeg) return null; 
+        let rate = 0.1; 
+        const t0 = new Date(cashflows[0].date).getTime();
+        const msPerYear = 31536000000; 
+        for (let i = 0; i < 50; i++) { 
+            let f = 0, df = 0;
+            for (let j = 0; j < cashflows.length; j++) {
+                const cf = cashflows[j];
+                const exp = (new Date(cf.date).getTime() - t0) / msPerYear;
+                const factor = Math.pow(1 + rate, exp);
+                f += cf.amount / factor;
+                df -= exp * cf.amount / (factor * (1 + rate));
+            }
+            if (Math.abs(df) < 0.000001) break;
+            let nextRate = rate - f / df;
+            if (!isFinite(nextRate) || isNaN(nextRate)) return null;
+            if (Math.abs(nextRate - rate) < 0.0001) return nextRate;
+            rate = nextRate;
+        }
+        return rate;
+    }
+
+    function exportCSV() {
+        if (records.length === 0) return alert("無資料");
+        const headers = "日期,名稱,類型,金額\n";
+        const rows = records.map(r => `${r.date},${r.name},${r.type},${r.amount}`).join('\n');
+        const blob = new Blob(["\ufeff" + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `投資分析_${new Date().toISOString().split('T')[0]}.csv`;
+        link.click();
+    }
+</script>
+
+</body>
+</html>
